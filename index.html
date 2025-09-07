@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة العهد يا بعد حيي</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Tajawal -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- SheetJS (XLSX) Library for Excel Export/Import -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Custom Styles -->
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            scroll-behavior: smooth;
+        }
+        .balance-positive { color: #10B981; }
+        .balance-negative { color: #EF4444; }
+        .transaction.custody { border-right: 4px solid #10B981; }
+        .transaction.expense { border-right: 4px solid #EF4444; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        .hidden { display: none; }
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            transition: opacity 0.3s ease;
+        }
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            max-width: 90vw;
+            width: 550px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            transform: scale(0.95);
+            transition: transform 0.3s ease;
+        }
+        .modal-overlay:not(.hidden) .modal-content {
+            transform: scale(1);
+        }
+        .welcome-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            z-index: 2000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            color: white;
+            text-align: center;
+        }
+        .category-badge {
+            font-size: 0.75rem;
+            padding: 0.125rem 0.5rem;
+            border-radius: 9999px;
+            font-weight: 500;
+        }
+        /* Save Status Indicator */
+        #save-status {
+            transition: opacity 0.5s ease-in-out;
+        }
+        #save-status.show {
+            opacity: 1;
+        }
+        /* Savings Ticker Animation */
+        .ticker-wrap {
+            width: 100%;
+            overflow: hidden;
+            padding: 10px 0;
+            background-color: #eef2ff;
+            color: #4338ca;
+        }
+        .ticker-move {
+            display: inline-block;
+            white-space: nowrap;
+            animation: ticker 25s linear infinite;
+        }
+        @keyframes ticker {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-slate-800">
+
+    <!-- Welcome Screen -->
+    <div id="welcome-screen" class="welcome-screen">
+        <h1 class="text-5xl font-bold mb-4">ياهلا بك يا بعد حيي</h1>
+        <p class="text-xl mb-8">ببرنامج إدارة العهد حقك</p>
+        <button id="start-btn" class="bg-white text-indigo-600 font-bold py-3 px-8 rounded-full text-lg hover:bg-slate-100 transition transform hover:scale-110">
+            ابدأ هالحين
+        </button>
+    </div>
+
+    <div id="app-container" class="container mx-auto p-4 md:p-8 max-w-7xl hidden">
+        <!-- Header -->
+        <header class="mb-8">
+             <div class="flex items-center gap-4">
+                <div class="bg-indigo-100 text-indigo-600 p-3 rounded-2xl">
+                     <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-bold text-slate-900">نظام إدارة العهد يا بعد حيي</h1>
+                    <p class="text-slate-500 mt-1 flex items-center gap-2">
+                        <span>ازهل عهداتك ومصروفاتك يا بعدي.</span>
+                        <span id="save-status" class="text-xs text-green-500 font-bold opacity-0">انحفظت ✓</span>
+                    </p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Savings Ticker -->
+        <div class="ticker-wrap rounded-lg mb-8 shadow-sm">
+            <div class="ticker-move">
+                <div class="inline-block mx-8">💡 القرش الأبيض ينفع باليوم الأسود يا بعدي.</div>
+                <div class="inline-block mx-8">💡 اجمع دراهمك، تراها سند لك.</div>
+                <div class="inline-block mx-8">💡 اللي ما يدبر أموره، تضيع فلوسه.</div>
+                <div class="inline-block mx-8">💡 كل ريال توفره اليوم، يفزع لك بكرة.</div>
+            </div>
+        </div>
+        
+         <!-- Custody Management Section -->
+        <section id="custody-management" class="mb-8 bg-white p-4 rounded-2xl shadow-lg flex flex-col sm:flex-row items-center gap-4">
+            <label for="custody-selector" class="font-bold text-slate-700">العهدة الحالية:</label>
+            <select id="custody-selector" class="w-full sm:w-auto flex-grow bg-slate-50 border border-slate-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                <!-- Options will be populated by JS -->
+            </select>
+            <button id="manage-custodies-btn" class="w-full sm:w-auto bg-slate-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-slate-700 transition flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+                </svg>
+                <span>ضبط العهد</span>
+            </button>
+        </section>
+
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Left Column: Summary and Form -->
+            <div class="lg:col-span-1 flex flex-col gap-8">
+                
+                <!-- Summary Section -->
+                <section id="summary" class="bg-white p-6 rounded-2xl shadow-lg">
+                    <h2 class="text-xl font-bold mb-4 border-b pb-2">خلاصة دراهم العهدة</h2>
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center">
+                            <span class="font-semibold text-green-600">كل اللي جاك:</span>
+                            <span id="total-income" class="font-bold text-lg text-green-500">0.00 ر.س</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="font-semibold text-red-600">كل اللي صرفت:</span>
+                            <span id="total-expenses" class="font-bold text-lg text-red-500">0.00 ر.س</span>
+                        </div>
+                        <hr>
+                        <div class="flex justify-between items-center text-xl">
+                            <span class="font-bold">الباقي معك:</span>
+                            <span id="balance" class="font-extrabold">0.00 ر.س</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Add Transaction Form -->
+                <section id="add-transaction" class="bg-white p-6 rounded-2xl shadow-lg">
+                    <h2 class="text-xl font-bold mb-4 border-b pb-2">سجل معاملة جديدة</h2>
+                    <form id="transaction-form" class="space-y-4">
+                        <div>
+                            <label for="type" class="block text-sm font-medium text-slate-700">وش نوعها</label>
+                            <select id="type" name="type" class="mt-1 block w-full bg-slate-50 border border-slate-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                <option value="custody">دراهم جت للعهدة</option>
+                                <option value="expense">دراهم طلعت من العهدة</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="description" class="block text-sm font-medium text-slate-700">وشي له؟ (الوصف)</label>
+                             <input type="text" id="description" name="description" placeholder="مثلاً: فاتورة كهرب، عهدة شغل" required class="mt-1 block w-full bg-slate-50 border-slate-300 rounded-md shadow-sm py-2 px-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                         <div id="category-section">
+                            <label for="category" class="block text-sm font-medium text-slate-700">صنفها</label>
+                            <input type="text" id="category" name="category" placeholder="مثلاً: أكل، مشاوير" required class="mt-1 block w-full bg-slate-50 border-slate-300 rounded-md shadow-sm py-2 px-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="amount" class="block text-sm font-medium text-slate-700">كم المبلغ</label>
+                            <input type="number" id="amount" name="amount" placeholder="0.00" step="0.01" min="0.01" required class="mt-1 block w-full bg-slate-50 border-slate-300 rounded-md shadow-sm py-2 px-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="date" class="block text-sm font-medium text-slate-700">التاريخ</label>
+                            <input type="date" id="date" name="date" required class="mt-1 block w-full bg-slate-50 border-slate-300 rounded-md shadow-sm py-2 px-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div id="invoice-upload-section">
+                            <label for="invoice-image" class="block text-sm font-medium text-slate-700">صورة الفاتورة (إن كان به)</label>
+                            <input type="file" id="invoice-image" name="invoice-image" accept="image/*" class="mt-1 block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                        </div>
+                        <button type="submit" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-transform transform hover:scale-105 flex items-center justify-center gap-2">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                               <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V7z" clip-rule="evenodd" />
+                             </svg>
+                            <span>سجلها</span>
+                        </button>
+                    </form>
+                </section>
+            </div>
+
+            <!-- Right Column: Transactions History -->
+            <div class="lg:col-span-2">
+                <section id="transactions-history" class="bg-white p-6 rounded-2xl shadow-lg h-full">
+                    <h2 class="text-xl font-bold mb-4 border-b pb-2">سجل الحركات</h2>
+                    <div id="transactions-list" class="space-y-4 max-h-[600px] overflow-y-auto pr-2">
+                         <p id="no-transactions" class="text-center text-slate-500 py-10">ما به شي هالحين. ابدأ وسجل لك وحدة!</p>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal for Edit/Delete/View Image/Manage Custodies -->
+    <div id="modal-container" class="modal-overlay hidden">
+        <div id="modal-content" class="modal-content">
+            <!-- Modal content will be injected here by JavaScript -->
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // General Elements
+            const transactionForm = document.getElementById('transaction-form');
+            const transactionsList = document.getElementById('transactions-list');
+            const totalIncomeEl = document.getElementById('total-income');
+            const totalExpensesEl = document.getElementById('total-expenses');
+            const balanceEl = document.getElementById('balance');
+            const dateInput = document.getElementById('date');
+            const noTransactionsMessage = document.getElementById('no-transactions');
+            const typeSelect = document.getElementById('type');
+            const invoiceUploadSection = document.getElementById('invoice-upload-section');
+            const categoryInput = document.getElementById('category');
+            const categorySection = document.getElementById('category-section');
+            const saveStatusEl = document.getElementById('save-status');
+
+            // Custody Management Elements
+            const custodySelector = document.getElementById('custody-selector');
+            const manageCustodiesBtn = document.getElementById('manage-custodies-btn');
+
+            // Welcome Screen Elements
+            const welcomeScreen = document.getElementById('welcome-screen');
+            const startBtn = document.getElementById('start-btn');
+            const appContainer = document.getElementById('app-container');
+
+            // Modal Elements
+            const modalContainer = document.getElementById('modal-container');
+            const modalContent = document.getElementById('modal-content');
+
+            // --- State Management ---
+            let appData = getAppData();
+
+            function getAppData() {
+                const data = JSON.parse(localStorage.getItem('appData'));
+                if (data && data.custodies && data.custodies.length > 0) {
+                    return data;
+                }
+                // Default state for first-time users
+                const defaultCustodyId = `c${Date.now()}`;
+                return {
+                    activeCustodyId: defaultCustodyId,
+                    custodies: [{
+                        id: defaultCustodyId,
+                        name: 'العهدة الرئيسية',
+                        transactions: []
+                    }]
+                };
+            }
+
+            function saveAppData() {
+                localStorage.setItem('appData', JSON.stringify(appData));
+                // Show visual feedback for saving
+                saveStatusEl.classList.add('show');
+                setTimeout(() => {
+                    saveStatusEl.classList.remove('show');
+                }, 1500);
+            }
+
+            // --- Initial Setup ---
+            const welcomeScreenShown = localStorage.getItem('welcomeScreenShown');
+            if (welcomeScreenShown) {
+                welcomeScreen.classList.add('hidden');
+                appContainer.classList.remove('hidden');
+            }
+            startBtn.addEventListener('click', () => {
+                welcomeScreen.classList.add('hidden');
+                appContainer.classList.remove('hidden');
+                localStorage.setItem('welcomeScreenShown', 'true');
+            });
+
+            dateInput.valueAsDate = new Date();
+            const toggleFields = () => {
+                const isExpense = typeSelect.value === 'expense';
+                invoiceUploadSection.style.display = isExpense ? 'block' : 'none';
+                categorySection.style.display = isExpense ? 'block' : 'none';
+                categoryInput.required = isExpense; 
+            };
+            typeSelect.addEventListener('change', toggleFields);
+            toggleFields();
+
+            // --- Form Submission (Add Transaction) ---
+            transactionForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+
+                const activeCustody = appData.custodies.find(c => c.id === appData.activeCustodyId);
+                if (!activeCustody) {
+                    showModal('alert', { message: 'اختر أو سو لك عهدة أول.' });
+                    return;
+                }
+                
+                const type = typeSelect.value;
+                const description = document.getElementById('description').value;
+                const category = categoryInput.value;
+                const amount = parseFloat(document.getElementById('amount').value);
+                const date = dateInput.value;
+                const imageFile = document.getElementById('invoice-image').files[0];
+
+                if (description.trim() === '' || isNaN(amount) || amount <= 0 || date === '' || (type === 'expense' && category.trim() === '')) {
+                    showModal('alert', { message: 'عب كل الخانات المطلوبة زين.' });
+                    return;
+                }
+                let invoiceImage = null;
+                if (imageFile && type === 'expense') invoiceImage = await toBase64(imageFile);
+                
+                const transaction = { 
+                    id: Date.now() + Math.random(), 
+                    type, 
+                    description, 
+                    amount, 
+                    date, 
+                    invoiceImage, 
+                    category: type === 'expense' ? category : null 
+                };
+                
+                activeCustody.transactions.push(transaction);
+                saveAppData();
+                updateUI();
+                transactionForm.reset();
+                dateInput.valueAsDate = new Date();
+                toggleFields();
+            });
+
+            // --- Core UI & Data Functions ---
+            function updateUI() {
+                const activeCustody = appData.custodies.find(c => c.id === appData.activeCustodyId);
+                transactionsList.innerHTML = '';
+
+                if (!activeCustody || activeCustody.transactions.length === 0) {
+                    noTransactionsMessage.style.display = 'block';
+                    updateSummary(activeCustody ? activeCustody.transactions : []);
+                    return;
+                }
+                
+                noTransactionsMessage.style.display = 'none';
+                const transactions = activeCustody.transactions;
+                
+                [...transactions].sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(addTransactionToDOM);
+                updateSummary(transactions);
+            };
+
+            function updateSummary(transactions) {
+                const income = transactions.filter(t => t.type === 'custody').reduce((acc, t) => acc + t.amount, 0);
+                const expenses = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+                const balance = income - expenses;
+                totalIncomeEl.innerText = `${formatMoney(income)} ر.س`;
+                totalExpensesEl.innerText = `${formatMoney(expenses)} ر.س`;
+                balanceEl.innerText = `${formatMoney(balance)} ر.س`;
+                balanceEl.classList.toggle('balance-positive', balance >= 0);
+                balanceEl.classList.toggle('balance-negative', balance < 0);
+            };
+
+            const addTransactionToDOM = (transaction) => {
+                const item = document.createElement('div');
+                const sign = transaction.type === 'custody' ? '+' : '-';
+                const amountClass = transaction.type === 'custody' ? 'text-green-500' : 'text-red-500';
+                item.classList.add('transaction', transaction.type, 'flex', 'justify-between', 'items-start', 'p-4', 'bg-slate-50', 'rounded-lg', 'shadow-sm', 'hover:shadow-md', 'transition-shadow');
+                
+                let categoryBadge = '';
+                if(transaction.type === 'expense' && transaction.category) {
+                     categoryBadge = `<span class="category-badge bg-blue-100 text-blue-800">${transaction.category}</span>`;
+                }
+
+                let imageButtonHTML = transaction.invoiceImage ? `<button data-action="view-image" data-id="${transaction.id}" class="text-slate-400 hover:text-indigo-500" title="شف الفاتورة"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z" /><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.022 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd" /></svg></button>` : '';
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-4 flex-grow min-w-0">
+                        <div class="font-bold text-lg ${amountClass} w-24 sm:w-28 text-center flex-shrink-0">${sign}${formatMoney(transaction.amount)}</div>
+                        <div class="flex-grow min-w-0">
+                            <div class="flex items-center gap-2 mb-1 flex-wrap">
+                                <p class="font-semibold truncate">${transaction.description}</p>
+                                ${categoryBadge}
+                            </div>
+                            <p class="text-sm text-slate-500">${new Date(transaction.date).toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 flex-shrink-0">
+                        ${imageButtonHTML}
+                        <button data-action="edit" data-id="${transaction.id}" class="text-slate-400 hover:text-blue-500" title="تعديل"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" /><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clip-rule="evenodd" /></svg></button>
+                        <button data-action="delete" data-id="${transaction.id}" class="text-slate-400 hover:text-red-500" title="حذف"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg></button>
+                    </div>`;
+                transactionsList.appendChild(item);
+            };
+
+            // --- Custody Management Logic ---
+            function populateCustodySelector() {
+                custodySelector.innerHTML = '';
+                appData.custodies.forEach(custody => {
+                    const option = document.createElement('option');
+                    option.value = custody.id;
+                    option.textContent = custody.name;
+                    custodySelector.appendChild(option);
+                });
+                custodySelector.value = appData.activeCustodyId;
+            }
+
+            custodySelector.addEventListener('change', (e) => {
+                appData.activeCustodyId = e.target.value;
+                saveAppData();
+                updateUI();
+            });
+
+            manageCustodiesBtn.addEventListener('click', () => {
+                showModal('manage-custodies');
+            });
+            
+            // --- Helper Functions ---
+            const formatMoney = (number) => (number ? number.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,') : '0.00');
+            const toBase64 = file => new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = error => reject(error);
+            });
+
+            // --- Modal Logic ---
+            let editTransactionId = null;
+
+            const hideModal = () => {
+                modalContainer.classList.add('hidden');
+                editTransactionId = null;
+            };
+
+            const showModal = (type, data) => {
+                modalContent.innerHTML = '';
+                let contentHTML = '';
+                switch(type) {
+                    case 'delete':
+                        contentHTML = `<h3 class="text-xl font-bold mb-4">متأكد تبي تمسح؟</h3><p class="mb-6">تراك إن مسحتها ما عاد ترجع، متأكد؟</p><div class="flex justify-end gap-4"><button class="modal-cancel-btn bg-slate-200 font-bold py-2 px-4 rounded-lg">هونّت</button><button id="modal-confirm-delete" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg">ايه امسح</button></div>`;
+                        break;
+                    case 'view-image':
+                        contentHTML = `<h3 class="text-xl font-bold mb-4">صورة الفاتورة</h3><img src="${data.src}" class="w-full h-auto rounded-lg mb-4 max-h-[70vh] object-contain"><div class="flex justify-end"><button class="modal-cancel-btn bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">سكر</button></div>`;
+                        break;
+                    case 'edit':
+                        const activeCustody = appData.custodies.find(c => c.id === appData.activeCustodyId);
+                        const t = activeCustody.transactions.find(tr => tr.id === data.id);
+                        editTransactionId = data.id;
+                        let categoryField = t.type === 'expense' ? `<div><label for="edit-category">التصنيف</label><input id="edit-category" type="text" value="${t.category || ''}" class="mt-1 w-full bg-slate-50 border rounded p-2"></div>` : '';
+                        let imageField = t.type === 'expense' ? `<div><label>الفاتورة الحالية</label><img src="${t.invoiceImage || 'https://placehold.co/100x60?text=No+Image'}" class="w-24 h-auto mt-1 rounded"><label for="edit-image" class="mt-2 block">غير الصورة</label><input type="file" id="edit-image" class="mt-1 block w-full text-sm"></div>` : '';
+                        contentHTML = `<h3 class="text-xl font-bold mb-4">عدّل المعاملة</h3><form id="edit-form" class="space-y-4"><div><label for="edit-desc">الوصف</label><input id="edit-desc" type="text" value="${t.description}" class="mt-1 w-full bg-slate-50 border rounded p-2"></div>${categoryField}<div><label for="edit-amount">المبلغ</label><input id="edit-amount" type="number" value="${t.amount}" class="mt-1 w-full bg-slate-50 border rounded p-2"></div><div><label for="edit-date">التاريخ</label><input id="edit-date" type="date" value="${t.date}" class="mt-1 w-full bg-slate-50 border rounded p-2"></div>${imageField}<div class="flex justify-end gap-4 pt-4"><button type="button" class="modal-cancel-btn bg-slate-200 font-bold py-2 px-4 rounded-lg">هونّت</button><button type="submit" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">احفظ</button></div></form>`;
+                        break;
+                    case 'alert':
+                        contentHTML = `<h3 class="text-xl font-bold mb-4 text-yellow-600">انتبه</h3><p class="mb-6">${data.message}</p><div class="flex justify-end"><button class="modal-cancel-btn bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">زين</button></div>`;
+                        break;
+                    case 'manage-custodies':
+                        let custodiesListHTML = appData.custodies.map(c => `
+                            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors">
+                                <span class="font-medium text-slate-700" data-id="${c.id}">${c.name}</span>
+                                <div class="flex gap-3">
+                                    <button class="rename-custody-btn text-blue-500 hover:text-blue-700" data-id="${c.id}" data-name="${c.name}" title="إعادة تسمية"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" /><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clip-rule="evenodd" /></svg></button>
+                                    <button class="delete-custody-btn text-red-500 hover:text-red-700" data-id="${c.id}" title="حذف"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg></button>
+                                </div>
+                            </div>
+                        `).join('');
+
+                        let addFormHTML = appData.custodies.length < 8 ? `
+                            <form id="add-custody-form" class="flex gap-2 mt-4">
+                                <input type="text" id="new-custody-name" placeholder="اسم العهدة الجديدة" class="flex-grow bg-slate-100 border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400" required>
+                                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3 rounded-lg">زدها</button>
+                            </form>` : `<p class="text-center text-sm text-slate-500 mt-4">خلاص وصلت الحد الأعلى للعهد (8).</p>`;
+                        
+                        contentHTML = `
+                            <div class="flex justify-between items-start mb-4">
+                                <h3 class="text-2xl font-bold text-slate-800">ضبط العهد</h3>
+                                <button class="modal-cancel-btn text-3xl text-slate-400 hover:text-slate-600 leading-none">&times;</button>
+                            </div>
+                            
+                            <div class="space-y-2 mb-6">${custodiesListHTML}</div>
+                            
+                            <h4 class="text-lg font-semibold border-b pb-2 mb-3">زد عهدة جديدة</h4>
+                            ${addFormHTML}
+                            
+                            <div class="mt-8 pt-6 border-t">
+                                <h4 class="text-lg font-semibold mb-4">نسخة احتياطية (Excel)</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <button id="export-excel-btn" class="w-full flex items-center justify-center gap-2 bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700 transition focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
+                                            <span>طلع البيانات</span>
+                                        </button>
+                                        <p class="text-xs text-slate-500 mt-2 pr-1">بتحفظ نسخة من <strong>كل</strong> عهداتك بملف Excel واحد.</p>
+                                    </div>
+                                    <div>
+                                        <label for="import-excel-input" class="w-full flex items-center justify-center gap-2 bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition cursor-pointer focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-blue-500">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                                            <span>جب البيانات</span>
+                                            <input type="file" id="import-excel-input" class="hidden" accept=".xlsx, .xls">
+                                        </label>
+                                        <p class="text-xs text-slate-500 mt-2 pr-1"><strong class="text-red-600">انتبه:</strong> بتستبدل كل بياناتك باللي بالملف. هذي بس لترجيع نسخة قديمة.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        break;
+                    case 'rename-custody':
+                        contentHTML = `
+                            <h3 class="text-xl font-bold mb-4">عدّل اسم العهدة</h3>
+                            <form id="rename-custody-form">
+                                <input type="hidden" name="id" value="${data.id}">
+                                <div>
+                                    <label for="new-custody-name-edit" class="block text-sm font-medium text-slate-700">الاسم الجديد</label>
+                                    <input type="text" id="new-custody-name-edit" name="name" value="${data.name}" class="mt-1 block w-full bg-slate-50 border-slate-300 rounded-md shadow-sm py-2 px-3" required>
+                                </div>
+                                <div class="flex justify-end gap-4 mt-6">
+                                    <button type="button" class="modal-cancel-btn bg-slate-200 font-bold py-2 px-4 rounded-lg">هونّت</button>
+                                    <button type="submit" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">احفظ التعديل</button>
+                                </div>
+                            </form>
+                        `;
+                        break;
+                    case 'delete-custody':
+                        contentHTML = `
+                            <h3 class="text-xl font-bold mb-4">متأكد تبي تمسح العهدة؟</h3>
+                            <p class="mb-6">متأكد تبي تمسح عهدة "${data.name}"؟ ترا كل اللي بها بيروح ولا عاد يرجع.</p>
+                            <div class="flex justify-end gap-4">
+                                <button class="modal-cancel-btn bg-slate-200 font-bold py-2 px-4 rounded-lg">هونّت</button>
+                                <button id="modal-confirm-custody-delete" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg">ايه، امسح</button>
+                            </div>
+                        `;
+                        break;
+                    case 'import-confirm':
+                        contentHTML = `
+                            <h3 class="text-xl font-bold mb-4 text-blue-600">متأكد تبي تجيب البيانات؟</h3>
+                            <p class="mb-6">متأكد ودك تجيب بيانات من هالـملف؟ <br><strong class="text-red-600">ترا كل اللي عندك هالحين بينمسح ويجي بداله اللي بالملف.</strong> وما تقدر تتراجع.</p>
+                            <div class="flex justify-end gap-4">
+                                <button class="modal-cancel-btn bg-slate-200 font-bold py-2 px-4 rounded-lg">هونّت</button>
+                                <button id="modal-confirm-import" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">ايه، جبهن</button>
+                            </div>
+                        `;
+                        break;
+                }
+                modalContent.innerHTML = contentHTML;
+                modalContainer.classList.remove('hidden');
+                
+                // Add event listeners for the newly created modal buttons
+                document.querySelectorAll('.modal-cancel-btn').forEach(btn => btn.onclick = hideModal);
+                if (type === 'delete') document.getElementById('modal-confirm-delete').onclick = () => handleDeleteTransaction(data.id);
+                if (type === 'edit') document.getElementById('edit-form').addEventListener('submit', handleEditSubmit);
+                if (type === 'manage-custodies') {
+                    if(appData.custodies.length < 8) {
+                        document.getElementById('add-custody-form').addEventListener('submit', handleAddCustody);
+                    }
+                    document.querySelectorAll('.rename-custody-btn').forEach(btn => btn.addEventListener('click', handleRenameCustody));
+                    document.querySelectorAll('.delete-custody-btn').forEach(btn => btn.addEventListener('click', handleDeleteCustody));
+                    document.getElementById('export-excel-btn').addEventListener('click', handleExportToExcel);
+                    document.getElementById('import-excel-input').addEventListener('change', handleImportFromExcel);
+                }
+                 if (type === 'rename-custody') {
+                    document.getElementById('rename-custody-form').addEventListener('submit', handleUpdateCustodyName);
+                }
+                if (type === 'delete-custody') {
+                    document.getElementById('modal-confirm-custody-delete').onclick = () => confirmDeleteCustody(data.id);
+                }
+                 if (type === 'import-confirm') {
+                    document.getElementById('modal-confirm-import').onclick = () => processImport(data.file);
+                }
+            };
+            
+            // --- Modal Action Handlers ---
+            const handleDeleteTransaction = (id) => {
+                const activeCustody = appData.custodies.find(c => c.id === appData.activeCustodyId);
+                activeCustody.transactions = activeCustody.transactions.filter(t => t.id !== id);
+                saveAppData();
+                updateUI();
+                hideModal();
+            };
+
+            const handleEditSubmit = async (e) => {
+                e.preventDefault();
+                const activeCustody = appData.custodies.find(c => c.id === appData.activeCustodyId);
+                const transactionIndex = activeCustody.transactions.findIndex(t => t.id === editTransactionId);
+                
+                if (transactionIndex > -1) {
+                    const t = activeCustody.transactions[transactionIndex];
+                    t.description = document.getElementById('edit-desc').value;
+                    t.amount = parseFloat(document.getElementById('edit-amount').value);
+                    t.date = document.getElementById('edit-date').value;
+                    if(t.type === 'expense') {
+                       t.category = document.getElementById('edit-category').value;
+                       const newImageFile = document.getElementById('edit-image')?.files[0];
+                       if (newImageFile) t.invoiceImage = await toBase64(newImageFile);
+                    }
+                }
+                saveAppData();
+                updateUI();
+                hideModal();
+            };
+
+            const handleAddCustody = (e) => {
+                e.preventDefault();
+                const newName = document.getElementById('new-custody-name').value.trim();
+                if (newName && appData.custodies.length < 8) {
+                    const newCustody = {
+                        id: `c${Date.now()}`,
+                        name: newName,
+                        transactions: []
+                    };
+                    appData.custodies.push(newCustody);
+                    appData.activeCustodyId = newCustody.id; // Switch to the new custody
+                    saveAppData();
+                    populateCustodySelector();
+                    updateUI();
+                    showModal('manage-custodies'); // Refresh modal content
+                }
+            };
+
+            const handleRenameCustody = (e) => {
+                const id = e.target.closest('button').dataset.id;
+                const name = e.target.closest('button').dataset.name;
+                showModal('rename-custody', { id, name });
+            };
+
+            const handleUpdateCustodyName = (e) => {
+                e.preventDefault();
+                const form = e.target;
+                const id = form.elements['id'].value;
+                const newName = form.elements['name'].value.trim();
+                
+                if (newName) {
+                    const custody = appData.custodies.find(c => c.id === id);
+                    if (custody) {
+                        custody.name = newName;
+                        saveAppData();
+                        populateCustodySelector();
+                        hideModal();
+                        showModal('manage-custodies');
+                    }
+                }
+            };
+
+            const handleDeleteCustody = (e) => {
+                const id = e.target.closest('button').dataset.id;
+                const custody = appData.custodies.find(c => c.id === id);
+                if (custody) {
+                    showModal('delete-custody', { id, name: custody.name });
+                }
+            };
+
+            const confirmDeleteCustody = (id) => {
+                if (appData.custodies.length <= 1) {
+                    hideModal();
+                    // Using a custom alert for consistency
+                    showModal('alert', { message: 'ما تقدر تمسح آخر عهدة.' });
+                    return;
+                }
+                
+                appData.custodies = appData.custodies.filter(c => c.id !== id);
+                if (appData.activeCustodyId === id) {
+                    appData.activeCustodyId = appData.custodies[0].id;
+                }
+                
+                saveAppData();
+                populateCustodySelector();
+                updateUI();
+                hideModal();
+                showModal('manage-custodies'); // Refresh the management list
+            };
+
+            // --- Excel Export/Import Handlers ---
+            const handleExportToExcel = () => {
+                const wb = XLSX.utils.book_new();
+                appData.custodies.forEach(custody => {
+                    const transactions = custody.transactions;
+                    const income = transactions.filter(t => t.type === 'custody').reduce((acc, t) => acc + t.amount, 0);
+                    const expenses = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+                    const balance = income - expenses;
+
+                    // Prepare data for the sheet
+                    const dataForSheet = transactions.map(t => ({
+                        'التاريخ': t.date,
+                        'النوع': t.type === 'custody' ? 'إيداع' : 'مصروف',
+                        'الوصف': t.description,
+                        'التصنيف': t.category || '-',
+                        'المبلغ': t.amount
+                    }));
+
+                    const ws = XLSX.utils.json_to_sheet(dataForSheet, { origin: 'A1' });
+                    
+                    // Add summary at the bottom
+                    XLSX.utils.sheet_add_aoa(ws, [[]], { origin: -1 }); // Empty row for spacing
+                    XLSX.utils.sheet_add_aoa(ws, [['--- ملخص العهدة ---']], { origin: -1 });
+                    XLSX.utils.sheet_add_aoa(ws, [['إجمالي الإيداعات:', income]], { origin: -1 });
+                    XLSX.utils.sheet_add_aoa(ws, [['إجمالي المصروفات:', expenses]], { origin: -1 });
+                    XLSX.utils.sheet_add_aoa(ws, [['الرصيد النهائي:', balance]], { origin: -1 });
+                    
+                    // Set column widths for better readability
+                    ws['!cols'] = [{ wch: 12 }, { wch: 15 }, { wch: 40 }, { wch: 20 }, { wch: 15 }];
+                    
+                    // Sanitize sheet name
+                    const sheetName = custody.name.replace(/[\/\\?*\[\]]/g, '').substring(0, 31);
+                    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                });
+
+                XLSX.writeFile(wb, 'بيانات_العهد.xlsx');
+            };
+            
+            const handleImportFromExcel = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                showModal('import-confirm', { file });
+                e.target.value = ''; 
+            };
+            
+            const processImport = (file) => {
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const data = event.target.result;
+                        const wb = XLSX.read(data, { type: 'binary', cellDates: true });
+                        
+                        const newCustodies = [];
+                        wb.SheetNames.forEach(sheetName => {
+                            const ws = wb.Sheets[sheetName];
+                            const jsonData = XLSX.utils.sheet_to_json(ws);
+                            
+                            const newTransactions = jsonData
+                                .filter(row => row['التاريخ'] && row['المبلغ'] !== undefined) // Filter out summary rows
+                                .map(row => ({
+                                    id: Date.now() + Math.random(),
+                                    date: new Date(row['التاريخ']).toISOString().split('T')[0],
+                                    type: row['النوع'] === 'إيداع' ? 'custody' : 'expense',
+                                    description: row['الوصف'],
+                                    category: row['التصنيف'] === '-' ? null : row['التصنيف'],
+                                    amount: parseFloat(row['المبلغ']),
+                                    invoiceImage: null // Images are not imported
+                                }));
+                            
+                            newCustodies.push({
+                                id: `c${Date.now()}_${Math.random()}`,
+                                name: sheetName,
+                                transactions: newTransactions
+                            });
+                        });
+
+                        if(newCustodies.length > 0) {
+                            appData.custodies = newCustodies;
+                            appData.activeCustodyId = newCustodies[0].id;
+                            
+                            populateCustodySelector();
+                            updateUI();
+                            saveAppData(); // Save and show indicator
+                            hideModal();
+                            showModal('alert', { message: 'تم استيراد البيانات بنجاح!'});
+                        } else {
+                            hideModal();
+                            showModal('alert', { message: 'ما لقينا بيانات زينة بالملف.' });
+                        }
+                    } catch (error) {
+                        console.error("Error importing file:", error);
+                        hideModal();
+                        showModal('alert', { message: 'صارت مشكلة وحنا نقرا الملف. تأكد إن الملف هو نفسه اللي طلع من البرنامج.' });
+                    }
+                };
+                reader.readAsBinaryString(file);
+            };
+
+
+            // --- Event Listeners ---
+            transactionsList.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+                const action = button.dataset.action;
+                const id = parseFloat(button.dataset.id);
+                if (action === 'delete') showModal('delete', { id });
+                else if (action === 'edit') showModal('edit', { id });
+                else if (action === 'view-image') {
+                    const activeCustody = appData.custodies.find(c => c.id === appData.activeCustodyId);
+                    const t = activeCustody.transactions.find(tr => tr.id === id);
+                    if (t && t.invoiceImage) showModal('view-image', { src: t.invoiceImage });
+                }
+            });
+
+            window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideModal(); });
+            
+            // --- Initial Load ---
+            populateCustodySelector();
+            updateUI();
+        });
+    </script>
+</body>
+</html>
+
